@@ -65,6 +65,7 @@ function addSection() {
   el("#sections").appendChild(tpl);
   renumberSections();
   notifyInputsChanged();
+  return card;
 }
 
 // lets the 3D view redraw after changes that fire no input/change event
@@ -330,6 +331,126 @@ function planViewSVG(angleDeg, force) {
 }
 
 /* ------------------------------------------------------------------ */
+/* Import / export input data (JSON)                                  */
+/* ------------------------------------------------------------------ */
+
+const INPUT_FORMAT = "pea-pole-moment-inputs";
+
+function exportInputs() {
+  const pay = collectPayload();
+  const data = {
+    format: INPUT_FORMAT,
+    version: 1,
+    exported_at: new Date().toISOString(),
+    project_name: pay.project_name,
+    structure_name: pay.structure_name,
+    wind_pressure: pay.wind_pressure,
+    wind_angle: pay.wind_angle,
+    pole: { ...pay.pole, pole_id: parseInt(el("#pole-size").value, 10) || null },
+    sections: pay.sections.map(sec => ({
+      height: sec.height,
+      sides: sec.sides.map(sd => ({
+        ...sd,
+        // name lets the file be imported into a database with different ids
+        conductor_name: conductors.find(c => c.id === sd.conductor_id)?.name ?? null,
+      })),
+    })),
+  };
+
+  const base = [pay.project_name, pay.structure_name].filter(Boolean).join(" - ")
+    .replace(/[\\/:*?"<>|]+/g, "_").trim() || "pole-load-inputs";
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `${base}.json`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+/** Fill the form from exported data. Returns a list of warnings. */
+function applyInputs(data) {
+  if (!data || typeof data !== "object" || !Array.isArray(data.sections)) {
+    throw new Error("Not a pole load input file (no \"sections\" list).");
+  }
+  if (data.format && data.format !== INPUT_FORMAT) {
+    throw new Error(`Unknown file format "${data.format}".`);
+  }
+  const warnings = [];
+  const setVal = (input, v) => {
+    if (v !== undefined && v !== null && v !== "" && !Number.isNaN(v)) input.value = v;
+  };
+
+  el("#project-name").value = data.project_name ?? "";
+  el("#structure-name").value = data.structure_name ?? "";
+  setVal(el("#wind-pressure"), data.wind_pressure);
+  setVal(el("#wind-angle"), data.wind_angle);
+
+  const p = data.pole || {};
+  const select = el("#pole-size");
+  // pick the pole by id, then by name; otherwise "Custom". Values below win either way.
+  const pole = poles.find(x => x.id === p.pole_id) || poles.find(x => x.size === p.size);
+  select.value = pole ? pole.id : "";
+  setVal(el("#pole-count"), p.count);
+  setVal(el("#pole-wind-pressure"), p.wind_pressure);
+  setVal(el("#pole-height"), p.height);
+  setVal(el("#pole-width-top"), p.width_top);
+  setVal(el("#pole-width-ground"), p.width_ground);
+  setVal(el("#pole-cd"), p.drag_coefficient);
+  setVal(el("#pole-strength"), p.strength);
+
+  el("#sections").innerHTML = "";
+  data.sections.forEach((sec, li) => {
+    const card = addSection();
+    setVal(el(".height", card), sec.height);
+    for (const sd of sec.sides || []) {
+      const side = el(`.side[data-side-index="${sd.side_index}"]`, card);
+      if (!side) continue;
+      const on = !!sd.enabled;
+      el(".enabled", side).checked = on;
+      side.classList.toggle("on", on);
+
+      const cond = conductors.find(c => c.id === sd.conductor_id && (!sd.conductor_name || c.name === sd.conductor_name))
+        || conductors.find(c => c.name === sd.conductor_name)
+        || conductors.find(c => c.id === sd.conductor_id);
+      if (cond) {
+        el(".conductor", side).value = cond.id;
+      } else if (on) {
+        warnings.push(`Level ${li + 1}, Side ${sd.side_index + 1}: conductor ` +
+          `"${sd.conductor_name ?? sd.conductor_id}" not found, using ${el(".conductor", side).selectedOptions[0]?.textContent.split("  (")[0]}.`);
+      }
+      setVal(el(".count", side), sd.count);
+      setVal(el(".span", side), sd.span);
+      if (Number.isFinite(sd.sag)) el(".sag", side).value = sd.sag.toFixed(2);
+      setVal(el(".line-angle", side), sd.line_angle);
+      const balance = el(".balance", side);
+      balance.checked = sd.side_index >= 2 && !!sd.balance;
+      el(".sag", side).disabled = balance.checked;
+    }
+  });
+
+  // previous results no longer match the inputs
+  lastPayload = lastData = null;
+  el("#results").hidden = true;
+  el("#results-empty").hidden = false;
+  el("#print-btn").hidden = true;
+  el("#error").hidden = true;
+  notifyInputsChanged();
+  return warnings;
+}
+
+async function importInputs(file) {
+  try {
+    const data = JSON.parse(await file.text());
+    const warnings = applyInputs(data);
+    if (warnings.length) showError("Imported with warnings:\n" + warnings.join("\n"));
+  } catch (e) {
+    showError(`Import failed: ${e.message}`);
+  }
+}
+
+/* ------------------------------------------------------------------ */
 /* Print calculation sheet                                            */
 /* ------------------------------------------------------------------ */
 
@@ -550,6 +671,13 @@ async function init() {
   el("#add-section").addEventListener("click", addSection);
   el("#calculate").addEventListener("click", calculate);
   el("#print-btn").addEventListener("click", printSheet);
+  el("#export-btn").addEventListener("click", exportInputs);
+  el("#import-btn").addEventListener("click", () => el("#import-file").click());
+  el("#import-file").addEventListener("change", e => {
+    const file = e.target.files[0];
+    e.target.value = "";               // allow re-importing the same file
+    if (file) importInputs(file);
+  });
 
   addSection();
   // enable side 1 & 3 of the first level as a sensible starting point

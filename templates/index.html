@@ -20,7 +20,16 @@
     <!-- ============ INPUT COLUMN ============ -->
     <div class="col-input">
       <section class="card">
-        <h2>Project</h2>
+        <div class="results-head">
+          <h2>Project</h2>
+          <div class="io-tools">
+            <button id="import-btn" class="btn secondary small" type="button"
+                    title="Load inputs from a .json file">Import JSON</button>
+            <button id="export-btn" class="btn secondary small" type="button"
+                    title="Save all inputs to a .json file">Export JSON</button>
+            <input type="file" id="import-file" accept=".json,application/json" hidden>
+          </div>
+        </div>
         <div class="grid-2">
           <label>Project name
             <input type="text" id="project-name" placeholder="e.g. 22 kV line extension">

@@ -163,6 +163,7 @@ th:first-child, td:first-child { text-align: left; }
   background: #fdeeec; color: var(--danger);
   border: 1px solid #f2c4bd; border-radius: 8px;
   padding: 10px 12px; margin-top: 10px; font-size: 13.5px;
+  white-space: pre-line;
 }
 
 #plan-view { text-align: center; margin: 6px 0 4px; }
@@ -202,6 +203,7 @@ th:first-child, td:first-child { text-align: left; }
 .v3d-label.pole { font-weight: 600; }
 .v3d-label.force { font-weight: 600; color: var(--accent-dark); }
 .view3d-tools { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+.io-tools { display: flex; gap: 8px; margin-bottom: 12px; }
 label.check-inline { flex-direction: row; align-items: center; gap: 6px; cursor: pointer; }
 label.check-inline input { width: auto; }
 
