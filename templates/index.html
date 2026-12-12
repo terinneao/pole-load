@@ -101,10 +101,8 @@
         <h2>Database</h2>
         <div class="io-tools">
           <button id="new-conductor-btn" class="btn secondary small" type="button">+ Add conductor</button>
-          <button id="new-pole-btn" class="btn secondary small" type="button">+ Add pole</button>
         </div>
-        <p class="hint">New conductors appear in every conductor list; new poles in the Pole size list.
-          The pole form starts from the values currently in the Pole card.</p>
+        <p class="hint">New conductors appear in every conductor list.</p>
         <p id="db-status" class="ok-msg" hidden></p>
       </section>
     </div>
@@ -202,37 +200,6 @@
       </label>
       <label>Unit weight (kg/m)
         <input type="number" name="weight_kg_per_m" required min="0.001" step="any">
-      </label>
-    </div>
-    <div class="error" hidden></div>
-    <div class="dialog-actions">
-      <button class="btn secondary" type="button" value="cancel">Cancel</button>
-      <button class="btn primary" type="submit">Save to database</button>
-    </div>
-  </form>
-</dialog>
-
-<dialog id="pole-dialog" class="db-dialog">
-  <form method="dialog" id="pole-form">
-    <h2>Add pole</h2>
-    <label>Pole size (name)
-      <input type="text" name="size" required placeholder="e.g. Concrete pole 10 m">
-    </label>
-    <div class="grid-2">
-      <label>Height above ground (m)
-        <input type="number" name="height_over_ground_m" required min="0.01" step="any">
-      </label>
-      <label>Width at top (m)
-        <input type="number" name="width_top_m" required min="0.001" step="any">
-      </label>
-      <label>Width at ground line (m)
-        <input type="number" name="width_ground_m" required min="0.001" step="any">
-      </label>
-      <label>Drag coefficient C<sub>d</sub>
-        <input type="number" name="drag_coefficient" required min="0.01" step="any" value="1.0">
-      </label>
-      <label>Strength (kg&middot;m)
-        <input type="number" name="strength_kg_m" required min="0" step="any" value="0">
       </label>
     </div>
     <div class="error" hidden></div>

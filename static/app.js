@@ -680,11 +680,6 @@ async function reloadConductors() {
   }
 }
 
-async function reloadPoles() {
-  poles = await (await fetch("/api/poles")).json();
-  renderPoleOptions();
-}
-
 function showDbStatus(msg) {
   const box = el("#db-status");
   box.textContent = msg;
@@ -741,27 +736,6 @@ function setupDatabaseForms() {
     async row => {
       await reloadConductors();
       showDbStatus(`Added conductor "${row.name}" (⌀${row.diameter_mm} mm, ${row.weight_kg_per_m} kg/m).`);
-    });
-
-  setupDbDialog(el("#pole-dialog"), "/api/poles", el("#new-pole-btn"),
-    form => {
-      // start from the values in the Pole card, so a "Custom" pole can be saved as-is
-      const set = (name, sel) => {
-        const v = el(sel).value;
-        if (v !== "") form.elements[name].value = v;
-      };
-      set("height_over_ground_m", "#pole-height");
-      set("width_top_m", "#pole-width-top");
-      set("width_ground_m", "#pole-width-ground");
-      set("drag_coefficient", "#pole-cd");
-      set("strength_kg_m", "#pole-strength");
-    },
-    async row => {
-      await reloadPoles();
-      const select = el("#pole-size");
-      select.value = row.id;
-      select.dispatchEvent(new Event("change"));
-      showDbStatus(`Added pole "${row.size}" and selected it in the Pole card.`);
     });
 }
 

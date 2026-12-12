@@ -16,9 +16,9 @@ sides of the pole. All units are **kg** and **m**.
   drag coefficient) stored in the same database (`poles` table), pre-seeded
   with standard concrete pole sizes (8–22 m). Selecting a pole size fills
   the pole fields, which stay editable ("Custom").
-- New conductors and poles can be added to the database from the page
-  (**Database** card → *+ Add conductor* / *+ Add pole*), or through
-  `POST /api/conductors` and `POST /api/poles`. Names must be unique.
+- New conductors can be added to the database from the page
+  (**Database** card → *+ Add conductor*) or through `POST /api/conductors`.
+  Names must be unique.
 - Wind pressure (kg/m²) and wind angle applied globally.
 - Wind load on the pole shaft itself: number of poles, height above ground,
   width at top / at ground line and drag coefficient. The force is

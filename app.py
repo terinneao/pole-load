@@ -442,20 +442,6 @@ def add_conductor():
     return _insert("conductors", values, f"Conductor '{values['name']}'")
 
 
-@app.route("/api/poles", methods=["POST"])
-def add_pole():
-    values, err = _read_fields(request.get_json(silent=True), "size", {
-        "height_over_ground_m": (0, True, None),
-        "width_top_m": (0, True, None),
-        "width_ground_m": (0, True, None),
-        "drag_coefficient": (0, True, 1.0),
-        "strength_kg_m": (0, False, 0.0),
-    })
-    if err:
-        return jsonify({"error": err}), 400
-    return _insert("poles", values, f"Pole '{values['size']}'")
-
-
 @app.route("/api/calculate", methods=["POST"])
 def api_calculate():
     try:
