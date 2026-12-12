@@ -207,6 +207,25 @@ th:first-child, td:first-child { text-align: left; }
 label.check-inline { flex-direction: row; align-items: center; gap: 6px; cursor: pointer; }
 label.check-inline input { width: auto; }
 
+/* ---- add-to-database dialogs ---- */
+.db-dialog {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 20px 22px;
+  width: min(460px, 92vw);
+  box-shadow: 0 12px 40px rgba(16, 42, 67, .25);
+}
+.db-dialog::backdrop { background: rgba(16, 42, 67, .35); }
+.db-dialog h2 { margin: 0 0 14px; font-size: 16px; }
+.db-dialog form > label { margin-bottom: 12px; }
+.dialog-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 16px; }
+.dialog-actions .btn.primary { flex: none; }
+.ok-msg {
+  background: #edf9f1; color: var(--ok);
+  border: 1px solid #bfe5cc; border-radius: 8px;
+  padding: 8px 12px; margin: 10px 0 0; font-size: 13px;
+}
+
 /* ---- print calculation sheet ---- */
 #print-sheet { display: none; }
 

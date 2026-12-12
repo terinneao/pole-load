@@ -632,8 +632,9 @@ function printSheet() {
 /* Init                                                               */
 /* ------------------------------------------------------------------ */
 
-function buildPoleSelect() {
+function renderPoleOptions() {
   const select = el("#pole-size");
+  const keep = select.value;
   select.innerHTML = '<option value="">Custom (enter values below)</option>';
   for (const p of poles) {
     const opt = document.createElement("option");
@@ -641,6 +642,12 @@ function buildPoleSelect() {
     opt.textContent = `${p.size}  (${p.height_over_ground_m} m above ground)`;
     select.appendChild(opt);
   }
+  select.value = keep;
+}
+
+function buildPoleSelect() {
+  const select = el("#pole-size");
+  renderPoleOptions();
   select.addEventListener("change", () => {
     const p = poles.find(x => x.id === parseInt(select.value, 10));
     if (!p) return;                       // "Custom" keeps current values
@@ -659,6 +666,105 @@ function buildPoleSelect() {
   }
 }
 
+/* ------------------------------------------------------------------ */
+/* Add conductors / poles to the database                             */
+/* ------------------------------------------------------------------ */
+
+async function reloadConductors() {
+  conductors = await (await fetch("/api/conductors")).json();
+  // rebuild every side's list, keeping what each side had selected
+  for (const select of els(".conductor")) {
+    const keep = select.value;
+    buildConductorOptions(select);
+    select.value = keep;
+  }
+}
+
+async function reloadPoles() {
+  poles = await (await fetch("/api/poles")).json();
+  renderPoleOptions();
+}
+
+function showDbStatus(msg) {
+  const box = el("#db-status");
+  box.textContent = msg;
+  box.hidden = false;
+}
+
+/**
+ * Wire a dialog form that POSTs its fields as JSON to `url`.
+ * `prefill(form)` runs each time the dialog opens; `onSaved(row)` after a successful save.
+ */
+function setupDbDialog(dialog, url, openBtn, prefill, onSaved) {
+  const form = el("form", dialog);
+  const errBox = el(".error", form);
+  const submit = el('button[type="submit"]', form);
+
+  openBtn.addEventListener("click", () => {
+    form.reset();
+    errBox.hidden = true;
+    prefill?.(form);
+    dialog.showModal();
+    el("input", form).focus();
+  });
+  el('button[value="cancel"]', form).addEventListener("click", () => dialog.close());
+
+  form.addEventListener("submit", async e => {
+    e.preventDefault();
+    errBox.hidden = true;
+    const body = {};
+    for (const input of els("input", form)) {
+      body[input.name] = input.type === "number" ? parseFloat(input.value) : input.value.trim();
+    }
+    submit.disabled = true;
+    try {
+      const res = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Could not save.");
+      await onSaved(data);
+      dialog.close();
+    } catch (err) {
+      errBox.textContent = err.message;
+      errBox.hidden = false;
+    } finally {
+      submit.disabled = false;
+    }
+  });
+}
+
+function setupDatabaseForms() {
+  setupDbDialog(el("#conductor-dialog"), "/api/conductors", el("#new-conductor-btn"), null,
+    async row => {
+      await reloadConductors();
+      showDbStatus(`Added conductor "${row.name}" (⌀${row.diameter_mm} mm, ${row.weight_kg_per_m} kg/m).`);
+    });
+
+  setupDbDialog(el("#pole-dialog"), "/api/poles", el("#new-pole-btn"),
+    form => {
+      // start from the values in the Pole card, so a "Custom" pole can be saved as-is
+      const set = (name, sel) => {
+        const v = el(sel).value;
+        if (v !== "") form.elements[name].value = v;
+      };
+      set("height_over_ground_m", "#pole-height");
+      set("width_top_m", "#pole-width-top");
+      set("width_ground_m", "#pole-width-ground");
+      set("drag_coefficient", "#pole-cd");
+      set("strength_kg_m", "#pole-strength");
+    },
+    async row => {
+      await reloadPoles();
+      const select = el("#pole-size");
+      select.value = row.id;
+      select.dispatchEvent(new Event("change"));
+      showDbStatus(`Added pole "${row.size}" and selected it in the Pole card.`);
+    });
+}
+
 async function init() {
   const [condRes, poleRes] = await Promise.all([
     fetch("/api/conductors"),
@@ -667,6 +773,7 @@ async function init() {
   conductors = await condRes.json();
   poles = await poleRes.json();
   buildPoleSelect();
+  setupDatabaseForms();
 
   el("#add-section").addEventListener("click", addSection);
   el("#calculate").addEventListener("click", calculate);

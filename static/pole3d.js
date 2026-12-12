@@ -379,7 +379,7 @@ function scheduleRebuild() {
 function onInputsChanged(e) {
   const t = e.target;
   if (t instanceof Element) {
-    if (t.closest("#view3d-card") || t.matches("#project-name, #structure-name")) return;
+    if (t.closest("#view3d-card, .db-dialog") || t.matches("#project-name, #structure-name")) return;
   }
   results = null;                  // force arrows no longer match the inputs
   scheduleRebuild();

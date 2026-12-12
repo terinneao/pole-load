@@ -389,6 +389,73 @@ def poles():
     return jsonify([dict(r) for r in rows])
 
 
+def _read_fields(data, text_field, number_fields):
+    """Validate a JSON body: one non-empty text field plus numeric fields.
+
+    number_fields maps name -> (minimum, strictly_greater, default or None).
+    Returns (values, error message or None).
+    """
+    if not isinstance(data, dict):
+        return None, "Request body must be a JSON object."
+    values = {}
+    text = str(data.get(text_field) or "").strip()
+    if not text:
+        return None, f"'{text_field}' is required."
+    values[text_field] = text
+    for name, (minimum, strict, default) in number_fields.items():
+        raw = data.get(name, default)
+        if raw is None or raw == "":
+            return None, f"'{name}' is required."
+        try:
+            v = float(raw)
+        except (TypeError, ValueError):
+            return None, f"'{name}' must be a number."
+        if not math.isfinite(v) or (v <= minimum if strict else v < minimum):
+            return None, f"'{name}' must be {'>' if strict else '>='} {minimum:g}."
+        values[name] = v
+    return values, None
+
+
+def _insert(table, values, label):
+    cols = list(values)
+    db = get_db()
+    try:
+        cur = db.execute(
+            f"INSERT INTO {table} ({', '.join(cols)}) VALUES ({', '.join('?' * len(cols))})",
+            [values[c] for c in cols],
+        )
+        db.commit()
+    except sqlite3.IntegrityError:
+        return jsonify({"error": f"{label} already exists."}), 409
+    row = db.execute(f"SELECT * FROM {table} WHERE id = ?", (cur.lastrowid,)).fetchone()
+    return jsonify(dict(row)), 201
+
+
+@app.route("/api/conductors", methods=["POST"])
+def add_conductor():
+    values, err = _read_fields(request.get_json(silent=True), "name", {
+        "diameter_mm": (0, True, None),
+        "weight_kg_per_m": (0, True, None),
+    })
+    if err:
+        return jsonify({"error": err}), 400
+    return _insert("conductors", values, f"Conductor '{values['name']}'")
+
+
+@app.route("/api/poles", methods=["POST"])
+def add_pole():
+    values, err = _read_fields(request.get_json(silent=True), "size", {
+        "height_over_ground_m": (0, True, None),
+        "width_top_m": (0, True, None),
+        "width_ground_m": (0, True, None),
+        "drag_coefficient": (0, True, 1.0),
+        "strength_kg_m": (0, False, 0.0),
+    })
+    if err:
+        return jsonify({"error": err}), 400
+    return _insert("poles", values, f"Pole '{values['size']}'")
+
+
 @app.route("/api/calculate", methods=["POST"])
 def api_calculate():
     try:
