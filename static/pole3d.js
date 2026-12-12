@@ -15,6 +15,8 @@ const BASE_ANGLES = [0, 90, 180, 270];
 const PHASE_SPACING = 0.8;        // m between conductors on a crossarm
 const INSULATOR_LEN = 0.3;        // m
 const SHORT_SPAN_FACTOR = 2.5;    // shortened spans: max length = factor × pole height
+const POLE_SPACING = 1.0;         // m between poles in the S1–S3 row (drawing only)
+const MAX_POLES = 10;             // poles drawn in the row
 const FORCE_COLOR = 0x0b6bcb;
 const POLE_WIND_COLOR = 0x0f9d8a;
 const WIND_COLOR = 0x5c7cfa;
@@ -174,17 +176,36 @@ function rebuild() {
     return sd ? sd.sag : null;
   };
 
-  // ---- pole (square, tapered concrete) ----
-  const pole = mesh(
-    new THREE.CylinderGeometry(wTop / Math.SQRT2, wGround / Math.SQRT2, poleH, 4, 1),
-    0xa9b0b7,
-    { flatShading: true },
-  );
-  pole.rotation.y = Math.PI / 4;
-  pole.position.y = poleH / 2;
-  dynamic.add(pole);
+  // ---- poles (square, tapered concrete), in a row along the S1–S3 axis ----
+  const nPoles = Math.min(Math.max(pay.pole.count | 0, 1), MAX_POLES);
+  const poleGap = Math.max(POLE_SPACING, wGround * 3);
+  // plan x of each pole, centred on the origin (S1 = +x, S3 = -x)
+  const poleX = Array.from({ length: nPoles }, (_, k) => (k - (nPoles - 1) / 2) * poleGap);
+  const rowHalf = ((nPoles - 1) / 2) * poleGap;
+  for (const x of poleX) {
+    const pole = mesh(
+      new THREE.CylinderGeometry(wTop / Math.SQRT2, wGround / Math.SQRT2, poleH, 4, 1),
+      0xa9b0b7,
+      { flatShading: true },
+    );
+    pole.rotation.y = Math.PI / 4;
+    pole.position.set(x, poleH / 2, 0);
+    dynamic.add(pole);
+  }
+  if (nPoles > 1) {
+    // dimension line on the ground showing the row along S1–S3
+    const y = 0.05;
+    const z = wGround + 0.4;
+    const dimMat = new THREE.LineBasicMaterial({ color: 0x334155 });
+    const pts = [new THREE.Vector3(-rowHalf, y, z), new THREE.Vector3(rowHalf, y, z)];
+    for (const x of poleX) pts.push(new THREE.Vector3(x, y, z - 0.2), new THREE.Vector3(x, y, z + 0.2));
+    dynamic.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(pts), dimMat));
+    const dl = label(`${nPoles} poles @ ${poleGap.toFixed(2)} m (S1–S3)`, "axis");
+    dl.position.set(0, y, z + 0.6);
+    dynamic.add(dl);
+  }
   const poleLabel = label(
-    `${pay.pole.size}${pay.pole.count > 1 ? ` ×${pay.pole.count}` : ""} · ${poleH} m`,
+    `${pay.pole.size}${nPoles > 1 ? ` ×${nPoles} (S1–S3)` : ""} · ${poleH} m`,
     "pole",
   );
   poleLabel.position.set(0, poleH + 0.9, 0);
@@ -212,8 +233,11 @@ function rebuild() {
       const span = pos(sd.span, 50);
       const sag = calcSag(li, sd.side_index) ?? pos(sd.sag, 1);
       const shown = full ? span : Math.min(span, SHORT_SPAN_FACTOR * poleH);
-      const armOff = widthAt(h) / 2 + 0.06;
-      const armLen = Math.max(0.6, (n - 1) * PHASE_SPACING + 0.4);
+      // crossarm sits beyond the outermost pole in the conductor direction and
+      // is long enough to reach across the whole row
+      const armOff = rowHalf * Math.abs(u.x) + widthAt(h) / 2 + 0.06;
+      const armLen = Math.max(0.6, (n - 1) * PHASE_SPACING + 0.4,
+        2 * rowHalf * Math.abs(v.x) + widthAt(h) + 0.2);
       const base = new THREE.Vector3(0, h, 0).addScaledVector(u, armOff);
 
       // crossarm, perpendicular to the conductor direction

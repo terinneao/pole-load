@@ -560,7 +560,7 @@ function printSheet() {
 
     <h3>1.2 Pole</h3>
     <table>
-      <thead><tr><th>Size</th><th>No. of poles</th><th>Height above ground (m)</th>
+      <thead><tr><th>Size</th><th>No. of poles (S1&ndash;S3)</th><th>Height above ground (m)</th>
         <th>Width at top (m)</th><th>Width at ground (m)</th><th>C<sub>d</sub></th>
         <th>Strength (kg&middot;m)</th></tr></thead>
       <tbody><tr>
