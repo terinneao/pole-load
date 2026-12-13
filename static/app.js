@@ -114,6 +114,7 @@ function collectPayload() {
       width_ground: parseFloat(el("#pole-width-ground").value) || 0,
       drag_coefficient: parseFloat(el("#pole-cd").value) || 1,
       strength: parseFloat(el("#pole-strength").value) || 0,
+      strength_y: parseFloat(el("#pole-strength-y").value) || 0,
     },
     sections,
   };
@@ -181,8 +182,9 @@ function renderResults(data) {
     <div class="summary-item ${data.strength_check.ok ? "check-ok" : "check-fail"}">
       <div class="val">${fmt(data.strength_check.utilization_pct)} %
         ${data.strength_check.ok ? "OK" : "OVERLOADED"}</div>
-      <div class="lbl">Moment vs pole strength
-        (${fmt(data.strength_check.capacity)} kg\u00B7m capacity)</div></div>`}`;
+      <div class="lbl">Pole strength check (biaxial):
+        X-X ${fmt(data.strength_check.utilization_x_pct)} % of ${fmt(data.strength_check.capacity)} kg\u00B7m,
+        Y-Y ${fmt(data.strength_check.utilization_y_pct)} % of ${fmt(data.strength_check.capacity_y)} kg\u00B7m</div></div>`}`;
 
   el("#direction-summary").innerHTML = `
     <table>
@@ -336,7 +338,7 @@ function planViewSVG(angleDeg, force) {
 
 const INPUT_FORMAT = "pea-pole-moment-inputs";
 
-function exportInputs() {
+async function exportInputs() {
   const pay = collectPayload();
   const data = {
     format: INPUT_FORMAT,
@@ -360,6 +362,31 @@ function exportInputs() {
   const base = [pay.project_name, pay.structure_name].filter(Boolean).join(" - ")
     .replace(/[\\/:*?"<>|]+/g, "_").trim() || "pole-load-inputs";
   const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+
+  // ask where to save (Chrome / Edge); other browsers fall back to a download
+  if (window.showSaveFilePicker) {
+    let handle;
+    try {
+      handle = await window.showSaveFilePicker({
+        suggestedName: `${base}.json`,
+        types: [{ description: "Pole load inputs", accept: { "application/json": [".json"] } }],
+      });
+    } catch (err) {
+      if (err.name === "AbortError") return;   // user cancelled the dialog
+      handle = null;                           // picker unavailable here: download instead
+    }
+    if (handle) {
+      try {
+        const writable = await handle.createWritable();
+        await writable.write(blob);
+        await writable.close();
+      } catch (err) {
+        alert(`Could not save the file: ${err.message}`);
+      }
+      return;
+    }
+  }
+
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
   a.download = `${base}.json`;
@@ -367,6 +394,11 @@ function exportInputs() {
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+/** Conductor name for matching: ignores "mm2" (dropped from names), spacing and case. */
+function condNameKey(name) {
+  return (name ?? "").replace(/\bmm2\b/gi, "").replace(/\s+/g, " ").trim().toLowerCase();
 }
 
 /** Fill the form from exported data. Returns a list of warnings. */
@@ -399,6 +431,8 @@ function applyInputs(data) {
   setVal(el("#pole-width-ground"), p.width_ground);
   setVal(el("#pole-cd"), p.drag_coefficient);
   setVal(el("#pole-strength"), p.strength);
+  // files saved before the Y-Y strength existed: same as X-X
+  setVal(el("#pole-strength-y"), p.strength_y ?? p.strength);
 
   el("#sections").innerHTML = "";
   data.sections.forEach((sec, li) => {
@@ -411,8 +445,9 @@ function applyInputs(data) {
       el(".enabled", side).checked = on;
       side.classList.toggle("on", on);
 
-      const cond = conductors.find(c => c.id === sd.conductor_id && (!sd.conductor_name || c.name === sd.conductor_name))
-        || conductors.find(c => c.name === sd.conductor_name)
+      const want = condNameKey(sd.conductor_name);
+      const cond = conductors.find(c => c.id === sd.conductor_id && (!want || condNameKey(c.name) === want))
+        || (want && conductors.find(c => condNameKey(c.name) === want))
         || conductors.find(c => c.id === sd.conductor_id);
       if (cond) {
         el(".conductor", side).value = cond.id;
@@ -562,12 +597,12 @@ function printSheet() {
     <table>
       <thead><tr><th>Size</th><th>No. of poles (S1&ndash;S3)</th><th>Height above ground (m)</th>
         <th>Width at top (m)</th><th>Width at ground (m)</th><th>C<sub>d</sub></th>
-        <th>Strength (kg&middot;m)</th></tr></thead>
+        <th>Strength X-X (kg&middot;m)</th><th>Strength Y-Y (kg&middot;m)</th></tr></thead>
       <tbody><tr>
         <td>${pay.pole.size}</td><td>${pay.pole.count}</td>
         <td>${fmt(pay.pole.height, 2)}</td><td>${fmt(pay.pole.width_top, 2)}</td>
         <td>${fmt(pay.pole.width_ground, 2)}</td><td>${fmt(pay.pole.drag_coefficient, 2)}</td>
-        <td>${fmt(pay.pole.strength)}</td>
+        <td>${fmt(pay.pole.strength)}</td><td>${fmt(pay.pole.strength_y)}</td>
       </tr></tbody>
     </table>
 
@@ -608,15 +643,23 @@ function printSheet() {
     ${!data.strength_check ? "" : `
     <h2>5. Pole strength check</h2>
     <table>
-      <thead><tr><th>Strength per pole (kg&middot;m)</th><th>Total capacity (kg&middot;m)</th>
-        <th>Calculated moment (kg&middot;m)</th><th>Utilization (%)</th><th>Result</th></tr></thead>
-      <tbody><tr class="${data.strength_check.ok ? "" : "total-row"}">
-        <td>${fmt(data.strength_check.strength_per_pole)}</td>
-        <td>${fmt(data.strength_check.capacity)}</td>
-        <td>${fmt(s.groundline_moment)}</td>
-        <td>${fmt(data.strength_check.utilization_pct)}</td>
-        <td>${data.strength_check.ok ? "OK" : "OVERLOADED"}</td>
-      </tr></tbody>
+      <thead><tr><th>Axis</th><th>Strength per pole (kg&middot;m)</th><th>Total capacity (kg&middot;m)</th>
+        <th>Calculated moment (kg&middot;m)</th><th>Utilization (%)</th></tr></thead>
+      <tbody>
+        <tr><td>X-X (force toward S2/S4)</td>
+          <td>${fmt(data.strength_check.strength_per_pole)}</td>
+          <td>${fmt(data.strength_check.capacity)}</td>
+          <td>${fmt(data.strength_check.moment_about_x)}</td>
+          <td>${fmt(data.strength_check.utilization_x_pct)}</td></tr>
+        <tr><td>Y-Y (force toward S1/S3)</td>
+          <td>${fmt(data.strength_check.strength_y_per_pole)}</td>
+          <td>${fmt(data.strength_check.capacity_y)}</td>
+          <td>${fmt(data.strength_check.moment_about_y)}</td>
+          <td>${fmt(data.strength_check.utilization_y_pct)}</td></tr>
+        <tr class="total-row"><td colspan="4">Combined &radic;(u<sub>X</sub>&sup2; + u<sub>Y</sub>&sup2;)
+          &mdash; ${data.strength_check.ok ? "OK" : "OVERLOADED"}</td>
+          <td>${fmt(data.strength_check.utilization_pct)}</td></tr>
+      </tbody>
     </table>`}
 
     <div class="ps-sign">
@@ -656,6 +699,7 @@ function buildPoleSelect() {
     el("#pole-width-ground").value = p.width_ground_m;
     el("#pole-cd").value = p.drag_coefficient;
     el("#pole-strength").value = p.strength_kg_m;
+    el("#pole-strength-y").value = p.strength_y_kg_m ?? p.strength_kg_m;
   });
 
   // default to the 12 m pole if present, otherwise the first entry
@@ -678,6 +722,11 @@ async function reloadConductors() {
     buildConductorOptions(select);
     select.value = keep;
   }
+}
+
+async function reloadPoles() {
+  poles = await (await fetch("/api/poles")).json();
+  renderPoleOptions();
 }
 
 function showDbStatus(msg) {
@@ -736,6 +785,28 @@ function setupDatabaseForms() {
     async row => {
       await reloadConductors();
       showDbStatus(`Added conductor "${row.name}" (⌀${row.diameter_mm} mm, ${row.weight_kg_per_m} kg/m).`);
+    });
+
+  setupDbDialog(el("#pole-dialog"), "/api/poles", el("#new-pole-btn"),
+    form => {
+      // start from the values in the Pole card, so a "Custom" pole can be saved as-is
+      const set = (name, sel) => {
+        const v = el(sel).value;
+        if (v !== "") form.elements[name].value = v;
+      };
+      set("height_over_ground_m", "#pole-height");
+      set("width_top_m", "#pole-width-top");
+      set("width_ground_m", "#pole-width-ground");
+      set("drag_coefficient", "#pole-cd");
+      set("strength_kg_m", "#pole-strength");
+      set("strength_y_kg_m", "#pole-strength-y");
+    },
+    async row => {
+      await reloadPoles();
+      const select = el("#pole-size");
+      select.value = row.id;
+      select.dispatchEvent(new Event("change"));
+      showDbStatus(`Added pole "${row.size}" and selected it in the Pole card.`);
     });
 }
 

@@ -16,9 +16,20 @@ sides of the pole. All units are **kg** and **m**.
   drag coefficient) stored in the same database (`poles` table), pre-seeded
   with standard concrete pole sizes (8–22 m). Selecting a pole size fills
   the pole fields, which stay editable ("Custom").
-- New conductors can be added to the database from the page
-  (**Database** card → *+ Add conductor*) or through `POST /api/conductors`.
-  Names must be unique.
+- Pole strength (moment capacity at the ground line) about two axes:
+  X-X (`strength_kg_m`, the S1–S3 axis, resisting forces toward S2/S4) and
+  Y-Y (`strength_y_kg_m`, the S2–S4 axis, resisting forces toward S1/S3).
+  Y-Y equals X-X except for the 12 m (2,900 kg·m), 14 m (4,500 kg·m) and
+  22 m (11,000 kg·m) concrete poles. The check
+  is biaxial: `√((M_xx/C_xx)² + (M_yy/C_yy)²) ≤ 100 %`, with capacities
+  multiplied by the number of poles.
+- New conductors and poles can be added to the database through
+  `POST /api/conductors` and `POST /api/poles`. Names must be unique.
+  The page also has a **Database** card (*+ Add conductor* / *+ Add pole*),
+  currently hidden: remove `hidden` from `#database-card` in
+  `templates/index.html` to show it.
+  The pole form starts from the values in the Pole card; through the API,
+  `strength_y_kg_m` defaults to `strength_kg_m` when left out.
 - Wind pressure (kg/m²) and wind angle applied globally.
 - Wind load on the pole shaft itself: number of poles, height above ground,
   width at top / at ground line and drag coefficient. The force is

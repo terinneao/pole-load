@@ -80,14 +80,20 @@
           <label>Drag coefficient C<sub>d</sub>
             <input type="number" id="pole-cd" value="1.0" min="0" step="any">
           </label>
-          <label>Pole strength (kg&middot;m)
+          <label>Strength about X-X (kg&middot;m)
             <input type="number" id="pole-strength" value="0" min="0" step="any">
+          </label>
+          <label>Strength about Y-Y (kg&middot;m)
+            <input type="number" id="pole-strength-y" value="0" min="0" step="any">
           </label>
         </div>
         <p class="hint">Wind on the pole shaft is calculated from the trapezoidal projected
           area (height &times; average width) &times; C<sub>d</sub> &times; wind pressure,
           applied at the centroid height and added to the totals.
-          Multiple poles stand in a row along the S1&ndash;S3 (0&deg;&ndash;180&deg;) axis.</p>
+          Multiple poles stand in a row along the S1&ndash;S3 (0&deg;&ndash;180&deg;) axis.<br>
+          Strength axes: X-X = S1&ndash;S3 axis, resisting forces toward S2/S4;
+          Y-Y = S2&ndash;S4 axis, resisting forces toward S1/S3. The check combines both:
+          &radic;((M<sub>xx</sub>/C<sub>xx</sub>)&sup2; + (M<sub>yy</sub>/C<sub>yy</sub>)&sup2;) &le; 100&nbsp;%.</p>
       </section>
 
       <div id="sections"></div>
@@ -97,12 +103,15 @@
         <button id="calculate" class="btn primary" type="button">Calculate</button>
       </div>
 
-      <section class="card">
+      <!-- Database card hidden; remove "hidden" to show Add conductor / Add pole again -->
+      <section class="card" id="database-card" hidden>
         <h2>Database</h2>
         <div class="io-tools">
           <button id="new-conductor-btn" class="btn secondary small" type="button">+ Add conductor</button>
+          <button id="new-pole-btn" class="btn secondary small" type="button">+ Add pole</button>
         </div>
-        <p class="hint">New conductors appear in every conductor list.</p>
+        <p class="hint">New conductors appear in every conductor list; new poles in the Pole size list.
+          The pole form starts from the values currently in the Pole card.</p>
         <p id="db-status" class="ok-msg" hidden></p>
       </section>
     </div>
@@ -192,7 +201,7 @@
   <form method="dialog" id="conductor-form">
     <h2>Add conductor</h2>
     <label>Name
-      <input type="text" name="name" required placeholder="e.g. ACSR 300/40 mm2">
+      <input type="text" name="name" required placeholder="e.g. ACSR 300/40">
     </label>
     <div class="grid-2">
       <label>Diameter (mm)
@@ -210,7 +219,46 @@
   </form>
 </dialog>
 
-<p class="warning-text"> Developed by Teerin Saneao. All rights reserved.</p>
+<dialog id="pole-dialog" class="db-dialog">
+  <form method="dialog" id="pole-form">
+    <h2>Add pole</h2>
+    <label>Pole size (name)
+      <input type="text" name="size" required placeholder="e.g. Concrete pole 10 m">
+    </label>
+    <div class="grid-2">
+      <label>Height above ground (m)
+        <input type="number" name="height_over_ground_m" required min="0.01" step="any">
+      </label>
+      <label>Width at top (m)
+        <input type="number" name="width_top_m" required min="0.001" step="any">
+      </label>
+      <label>Width at ground line (m)
+        <input type="number" name="width_ground_m" required min="0.001" step="any">
+      </label>
+      <label>Drag coefficient C<sub>d</sub>
+        <input type="number" name="drag_coefficient" required min="0.01" step="any" value="1.0">
+      </label>
+      <label>Strength about X-X (kg&middot;m)
+        <input type="number" name="strength_kg_m" required min="0" step="any" value="0">
+      </label>
+      <label>Strength about Y-Y (kg&middot;m)
+        <input type="number" name="strength_y_kg_m" required min="0" step="any" value="0">
+      </label>
+    </div>
+    <div class="error" hidden></div>
+    <div class="dialog-actions">
+      <button class="btn secondary" type="button" value="cancel">Cancel</button>
+      <button class="btn primary" type="submit">Save to database</button>
+    </div>
+  </form>
+</dialog>
+
+<footer class="site-footer">
+  <div class="footer-inner">
+    <span><b>PEA Pole Moment</b> &middot; Developed by Teerin Saneao</span>
+    <span>&copy; 2026 All rights reserved.</span>
+  </div>
+</footer>
 <div id="print-sheet"></div>
 
 <script src="{{ url_for('static', filename='app.js') }}"></script>

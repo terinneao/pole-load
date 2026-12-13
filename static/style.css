@@ -33,6 +33,18 @@ header p { margin: 0; opacity: .85; font-size: 13px; }
 
 main { max-width: 1280px; margin: 0 auto; padding: 0 24px 48px; }
 
+.site-footer {
+  background: #0b3a67;
+  color: rgba(255, 255, 255, .75);
+  font-size: 13px;
+  padding: 16px 0;
+}
+.footer-inner {
+  max-width: 1280px; margin: 0 auto; padding: 0 24px;
+  display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 24px;
+}
+.site-footer b { color: #fff; font-weight: 600; }
+
 .layout {
   display: grid;
   grid-template-columns: minmax(420px, 1fr) minmax(380px, 1fr);
@@ -230,7 +242,7 @@ label.check-inline input { width: auto; }
 #print-sheet { display: none; }
 
 @media print {
-  header, main { display: none !important; }
+  header, main, .site-footer { display: none !important; }
   body { background: #fff; font-size: 11px; }
 
   #print-sheet { display: block; color: #000; }

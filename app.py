@@ -38,34 +38,41 @@ app = Flask(__name__)
 
 SEED_CONDUCTORS = [
     # (name, diameter_mm, weight_kg_per_m)
-    ("AAC 50 mm2",        9.00, 0.135),
-    ("AAC 95 mm2",       12.50, 0.261),
-    ("AAC 120 mm2",      14.00, 0.328),
-    ("AAC 185 mm2",      17.50, 0.511),
-    ("ACSR 50/8 mm2",     9.60, 0.194),
-    ("ACSR 95/15 mm2",   13.60, 0.383),
-    ("ACSR 120/20 mm2",  15.50, 0.492),
-    ("ACSR 185/30 mm2",  18.90, 0.735),
-    ("ACSR 240/40 mm2",  21.80, 0.982),
-    ("SAC 50 mm2 22kV",  15.20, 0.360),
-    ("SAC 185 mm2 22kV", 21.20, 0.867),
-    ("PC 25 mm2 (neutral)",  6.30, 0.070),
-    ("OHGW 35 mm2 steel",    7.50, 0.276),
+    ("AAC 50",        9.00, 0.135),
+    ("AAC 95",       12.50, 0.261),
+    ("AAC 120",      14.00, 0.328),
+    ("AAC 185",      17.50, 0.511),
+    ("ACSR 50/8",     9.60, 0.194),
+    ("ACSR 95/15",   13.60, 0.383),
+    ("ACSR 120/20",  15.50, 0.492),
+    ("ACSR 185/30",  18.90, 0.735),
+    ("ACSR 240/40",  21.80, 0.982),
+    ("SAC 50 22kV",  15.20, 0.360),
+    ("SAC 185 22kV", 30.00, 1.087),
+    ("Steel 35",         7.50, 0.276),
 ]
 
 SEED_POLES = [
-    # (size, height_over_ground_m, width_top_m, width_ground_m,
-    #  drag_coefficient, strength_kg_m)  strength = moment capacity at ground line
-    ("Concrete pole 8 m",     6.50, 0.15, 0.25, 1.0,  1100.0),
-    ("Concrete pole 9 m",     7.50, 0.15, 0.26, 1.0,  1400.0),
-    ("Concrete pole 12 m",   10.00, 0.19, 0.32, 1.0,  3500.0),
-    ("Concrete pole 12.20 m", 10.20, 0.19, 0.33, 1.0,  3800.0),
-    ("Concrete pole 14 m",   11.80, 0.23, 0.38, 1.0,  5500.0),
-    ("Concrete pole 14.30 m", 12.10, 0.23, 0.39, 1.0,  6000.0),
-    ("Concrete pole 16 m",   13.60, 0.26, 0.43, 1.0,  8000.0),
-    ("Concrete pole 20 m",   17.20, 0.30, 0.50, 1.0, 12000.0),
-    ("Concrete pole 22 m",   19.00, 0.33, 0.55, 1.0, 15000.0),
+    # (size, height_over_ground_m, width_top_m, width_ground_m, drag_coefficient,
+    #  strength_kg_m, strength_y_kg_m)
+    # strengths = moment capacity at ground line about the pole's X-X / Y-Y axis
+    ("Concrete pole 8 m",     6.50, 0.15, 0.25, 1.0,  1100.0,  1100.0),
+    ("Concrete pole 9 m",     7.50, 0.15, 0.26, 1.0,  1400.0,  1400.0),
+    ("Concrete pole 12 m",   10.00, 0.19, 0.32, 1.0,  3500.0,  2900.0),
+    ("Concrete pole 12.20 m", 10.20, 0.19, 0.33, 1.0,  3800.0,  3800.0),
+    ("Concrete pole 14 m",   11.80, 0.23, 0.38, 1.0,  5500.0,  4500.0),
+    ("Concrete pole 14.30 m", 12.10, 0.23, 0.39, 1.0,  6000.0,  6000.0),
+    ("Concrete pole 16 m",   13.60, 0.26, 0.43, 1.0,  8000.0,  8000.0),
+    ("Concrete pole 20 m",   17.20, 0.30, 0.50, 1.0, 12000.0, 12000.0),
+    ("Concrete pole 22 m",   19.00, 0.33, 0.55, 1.0, 15000.0, 11000.0),
 ]
+
+# poles whose Y-Y strength differs from X-X (applied to existing databases at startup)
+Y_STRENGTH_OVERRIDES = {
+    "Concrete pole 12 m": 2900.0,
+    "Concrete pole 14 m": 4500.0,
+    "Concrete pole 22 m": 11000.0,
+}
 
 
 def get_db():
@@ -105,7 +112,8 @@ def init_db():
                width_top_m REAL NOT NULL,
                width_ground_m REAL NOT NULL,
                drag_coefficient REAL NOT NULL DEFAULT 1.0,
-               strength_kg_m REAL NOT NULL DEFAULT 0
+               strength_kg_m REAL NOT NULL DEFAULT 0,
+               strength_y_kg_m REAL NOT NULL DEFAULT 0
            )"""
     )
     # migrate databases created before the strength column existed
@@ -116,12 +124,22 @@ def init_db():
             "UPDATE poles SET strength_kg_m = ? WHERE size = ?",
             [(row[5], row[0]) for row in SEED_POLES],
         )
+    # migrate databases created before the Y-Y strength column existed:
+    # Y-Y strength = X-X strength unless the pole is listed in the overrides
+    if "strength_y_kg_m" not in pole_cols:
+        con.execute("ALTER TABLE poles ADD COLUMN strength_y_kg_m REAL NOT NULL DEFAULT 0")
+        con.execute("UPDATE poles SET strength_y_kg_m = strength_kg_m")
+    # keep the known Y-Y strengths up to date in existing databases
+    con.executemany(
+        "UPDATE poles SET strength_y_kg_m = ? WHERE size = ?",
+        [(v, size) for size, v in Y_STRENGTH_OVERRIDES.items()],
+    )
     if con.execute("SELECT COUNT(*) FROM poles").fetchone()[0] == 0:
         con.executemany(
             """INSERT INTO poles
                (size, height_over_ground_m, width_top_m, width_ground_m,
-                drag_coefficient, strength_kg_m)
-               VALUES (?, ?, ?, ?, ?, ?)""",
+                drag_coefficient, strength_kg_m, strength_y_kg_m)
+               VALUES (?, ?, ?, ?, ?, ?, ?)""",
             SEED_POLES,
         )
     con.commit()
@@ -332,16 +350,33 @@ def calculate(payload):
     total_moment = math.hypot(total_mx, total_my)
     moment_dir = math.degrees(math.atan2(total_my, total_mx)) if total_moment > 1e-9 else 0.0
 
-    # strength check: moment capacity of the pole(s) vs calculated moment
+    # strength check: moment capacity of the pole(s) vs calculated moment.
+    # Pole X-X axis = plan X axis (S1-S3), Y-Y axis = plan Y axis (S2-S4).
+    # A force along Y bends the pole about X-X, a force along X about Y-Y.
+    # Biaxial interaction: sqrt((M_xx / C_xx)^2 + (M_yy / C_yy)^2) <= 1,
+    # which equals resultant moment / capacity when both strengths are equal.
     strength_check = None
-    if payload.get("pole") and float(payload["pole"].get("strength", 0)) > 0:
-        capacity = float(payload["pole"]["strength"]) * int(payload["pole"].get("count", 1))
-        utilization = total_moment / capacity * 100.0
+    pole_in = payload.get("pole") or {}
+    strength_x = float(pole_in.get("strength", 0) or 0)
+    # Y-Y strength defaults to X-X for inputs made before it existed
+    strength_y = float(pole_in.get("strength_y", strength_x) or 0)
+    if strength_x > 0 and strength_y > 0:
+        n_poles = int(pole_in.get("count", 1))
+        cap_x, cap_y = strength_x * n_poles, strength_y * n_poles
+        m_about_x, m_about_y = abs(total_my), abs(total_mx)
+        ratio_x, ratio_y = m_about_x / cap_x, m_about_y / cap_y
+        utilization = math.hypot(ratio_x, ratio_y) * 100.0
         strength_check = {
-            "strength_per_pole": round(float(payload["pole"]["strength"]), 1),
-            "capacity": round(capacity, 1),
+            "strength_per_pole": round(strength_x, 1),
+            "strength_y_per_pole": round(strength_y, 1),
+            "capacity": round(cap_x, 1),
+            "capacity_y": round(cap_y, 1),
+            "moment_about_x": round(m_about_x, 2),
+            "moment_about_y": round(m_about_y, 2),
+            "utilization_x_pct": round(ratio_x * 100.0, 1),
+            "utilization_y_pct": round(ratio_y * 100.0, 1),
             "utilization_pct": round(utilization, 1),
-            "ok": total_moment <= capacity,
+            "ok": utilization <= 100.0,
         }
 
     return {
@@ -383,7 +418,7 @@ def conductors():
 def poles():
     rows = get_db().execute(
         """SELECT id, size, height_over_ground_m, width_top_m, width_ground_m,
-                  drag_coefficient, strength_kg_m
+                  drag_coefficient, strength_kg_m, strength_y_kg_m
            FROM poles ORDER BY height_over_ground_m"""
     ).fetchall()
     return jsonify([dict(r) for r in rows])
@@ -440,6 +475,25 @@ def add_conductor():
     if err:
         return jsonify({"error": err}), 400
     return _insert("conductors", values, f"Conductor '{values['name']}'")
+
+
+@app.route("/api/poles", methods=["POST"])
+def add_pole():
+    data = request.get_json(silent=True)
+    # Y-Y strength defaults to the X-X strength when not given
+    if isinstance(data, dict) and data.get("strength_y_kg_m") in (None, ""):
+        data["strength_y_kg_m"] = data.get("strength_kg_m", 0.0)
+    values, err = _read_fields(data, "size", {
+        "height_over_ground_m": (0, True, None),
+        "width_top_m": (0, True, None),
+        "width_ground_m": (0, True, None),
+        "drag_coefficient": (0, True, 1.0),
+        "strength_kg_m": (0, False, 0.0),
+        "strength_y_kg_m": (0, False, 0.0),
+    })
+    if err:
+        return jsonify({"error": err}), 400
+    return _insert("poles", values, f"Pole '{values['size']}'")
 
 
 @app.route("/api/calculate", methods=["POST"])

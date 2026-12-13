@@ -15,7 +15,7 @@ const BASE_ANGLES = [0, 90, 180, 270];
 const PHASE_SPACING = 0.8;        // m between conductors on a crossarm
 const INSULATOR_LEN = 0.3;        // m
 const SHORT_SPAN_FACTOR = 2.5;    // shortened spans: max length = factor × pole height
-const POLE_SPACING = 1.0;         // m between poles in the S1–S3 row (drawing only)
+const POLE_SPACING = 0.5;         // m centre-to-centre between poles in the S1–S3 row (drawing only)
 const MAX_POLES = 10;             // poles drawn in the row
 const FORCE_COLOR = 0x0b6bcb;
 const POLE_WIND_COLOR = 0x0f9d8a;
@@ -178,7 +178,7 @@ function rebuild() {
 
   // ---- poles (square, tapered concrete), in a row along the S1–S3 axis ----
   const nPoles = Math.min(Math.max(pay.pole.count | 0, 1), MAX_POLES);
-  const poleGap = Math.max(POLE_SPACING, wGround * 3);
+  const poleGap = POLE_SPACING;
   // plan x of each pole, centred on the origin (S1 = +x, S3 = -x)
   const poleX = Array.from({ length: nPoles }, (_, k) => (k - (nPoles - 1) / 2) * poleGap);
   const rowHalf = ((nPoles - 1) / 2) * poleGap;
